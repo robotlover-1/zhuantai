@@ -59,7 +59,9 @@ int Ding = 0;
 int pulse_add;
 int32_t force = 1000;
 int32_t force_F = 2500;
-int time_c = 100;
+int time_c = 200;
+int gravity_ff_amp   = 0;   /* 重力前馈: 正弦补偿幅值 (PWM) */
+int gravity_ff_phase = 0;   /* 重力前馈: 相位偏移 (编码器脉冲, 0~195999) */
 int duzhuan_flag;
 int alarm = 0;
 int undershoot_cnt = 0;  /* 欠冲计数 */
@@ -93,7 +95,7 @@ int32_t motor_pwm;      /* 电机PWM值 */
 int32_t pulse_low = 14000;  // 进孔脉冲数 (慢速段起始)
 int32_t pulse_buf = 30000;  // 缓冲段起始脉冲数 (三段式: 全速→缓冲→慢速)
 int time_buf = 500;         // 缓冲段入口速度 (S曲线起点, 推荐 force的50%~70%)
-int32_t pulse_out = 39000;  // 出孔脉冲数
+int32_t pulse_out = 39200;  // 出孔脉冲数
 int32_t pluse_ele = 34000;  // 光电检测脉冲限制  
 int loop1 = 0;
 int loop2 = 0;
@@ -136,8 +138,7 @@ int main(void)
   /* USER CODE BEGIN 1 */
 	u8 len;
     int32_t i = 0;
-    //SCB->VTOR = FLASH_BASE | 0x10000; 
-  SCB->VTOR = FLASH_BASE; 
+  SCB->VTOR = 0x08010000U;         /* APP 已搬到 bootloader (0x08000000) 之后 */
 
   /* USER CODE END 1 */
   /* MCU Configuration--------------------------------------------------------*/
@@ -182,6 +183,7 @@ int main(void)
     USART_RX_STA = 0;                                          /* 清除开中断瞬间可能收到的噪声 */
 	param_load_all();
   if (writeFlashData != 0) param_save_all();
+  write_update_flag(0);          /* APP正常启动, 清除固件升级标志 (防普通复位误进升级, 对齐F1/Test_2) */
   dcmotor_stop();
     // TIM4->CR1 |= TIM_CR1_CEN;                                  /* 启动TIM4(1s) */
     // TIM5->CR1 |= TIM_CR1_CEN;                                  /* 启动TIM5(500ms) */

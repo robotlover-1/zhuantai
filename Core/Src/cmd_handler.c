@@ -250,6 +250,7 @@ void cmd_photo_test(void) /* OP: 拍照测试 */
 
 void cmd_clc(void) /* CLC: 报警清除 */
 {
+    alarm = 0;
     error = 0;
 }
 
@@ -396,7 +397,8 @@ void cmd_rts(void) /* RTS: 恢复初始位置 */
 void cmd_res(void) /* RES: 串口更新程序 */
 {
     writeFlashData = 1;
-    param_save_all();
+    param_save_all();              /* 先保存参数(整扇区擦除, 升级标志变0xFF) */
+    write_update_flag(1);          /* 固件升级标志=1, 复位后bootloader进入升级模式 (对齐F1/Test_2) */
     HAL_NVIC_SystemReset();
 }
 
@@ -447,10 +449,12 @@ void cmd_stat(void) /* STAT: 运动统计 */
     extern int undershoot_cnt;
     extern int overshoot_cnt;
     extern int passhole_cnt;
+    extern volatile uint32_t encode_glitch_cnt;
     printf("====== 运动统计 ======\r\n");
     printf("欠冲: %d\r\n", undershoot_cnt);
     printf("过冲: %d\r\n", overshoot_cnt);
     printf("过孔位: %d\r\n", passhole_cnt);
+    printf("Encoder glitch: %d\r\n", encode_glitch_cnt);
     printf("====================\r\n");
 }
 
@@ -459,9 +463,11 @@ void cmd_stat_clear(void) /* STATC: 清除运动统计 */
     extern int undershoot_cnt;
     extern int overshoot_cnt;
     extern int passhole_cnt;
+    extern volatile uint32_t encode_glitch_cnt;
     undershoot_cnt = 0;
     overshoot_cnt = 0;
     passhole_cnt = 0;
+    encode_glitch_cnt = 0;
     printf("运动统计已清除\r\n");
 }
 
@@ -537,7 +543,7 @@ void cmd_gnn_test(void)
             /* 正转到下一站*/
             step_motor_motion(1, 0);
             wait_motion_done();
-            delay_ms(500);
+            delay_ms(1000);
 
             /* 下一站与本站之间往返loop2次*/
             for (j3 = 0; j3 <= loop2; j3++)
@@ -550,7 +556,7 @@ void cmd_gnn_test(void)
 
                 step_motor_motion(1, 0); // 正转
                 wait_motion_done();
-                delay_ms(500);
+                delay_ms(1000);
                 if (error == 1)
                 {
                     HAL_TIM_Base_Stop_IT(&TIM4_Handler);
@@ -559,11 +565,19 @@ void cmd_gnn_test(void)
 
                 step_motor_motion(1, 1); // 反转
                 wait_motion_done();
-                delay_ms(500);
+                delay_ms(1000);
             }
 
-            printf("Station %d & %d loop done: %d\r\n", station_path[s],
-                   station_path[(s + 1) % 5], loop2);
+            if (error == 1)
+            {
+                printf("Station %d & %d loop aborted at %d\r\n", station_path[s],
+                       station_path[(s + 1) % 5], j3);
+            }
+            else
+            {
+                printf("Station %d & %d loop done: %d\r\n", station_path[s],
+                       station_path[(s + 1) % 5], j3);
+            }
         }
 
         printf("总循环次数：%d\r\n", j4);
