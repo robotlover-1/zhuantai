@@ -33,10 +33,11 @@ extern int32_t total_cycles;
 extern int undershoot_cnt;
 extern int overshoot_cnt;
 extern int passhole_cnt;
-extern u8  g_eth_ip[4];
-extern u8  g_eth_mask[4];
-extern u8  g_eth_gw[4];
-extern u16 g_eth_port;
+/* Ethernet disabled: network parameters are no longer stored */
+// extern u8  g_eth_ip[4];
+// extern u8  g_eth_mask[4];
+// extern u8  g_eth_gw[4];
+// extern u16 g_eth_port;
 extern int gravity_ff_amp;
 extern int gravity_ff_phase;
 
@@ -241,6 +242,7 @@ void param_load_all(void)
     /* Update flag */
     writeFlashData = PARAM_READ(PARAM_OFFSET_UPDATE);
 
+#if 0  /* Ethernet disabled: network parameters not loaded */
     /* ---- Network parameters ---- */
     /* IP address */
     {
@@ -289,6 +291,7 @@ void param_load_all(void)
         }
     }
     // printf("PORT: %d\r\n", g_eth_port);
+#endif /* Ethernet disabled */
 }
 
 /**
@@ -390,6 +393,7 @@ void param_save_all(void)
         }
     }
 
+#if 0  /* Ethernet disabled: network parameters not saved */
     /* Save network parameters */
     {
         uint32_t ip_packed = ((uint32_t)g_eth_ip[3] << 24) |
@@ -414,6 +418,7 @@ void param_save_all(void)
         HAL_FLASH_Program(FLASH_TYPEPROGRAM_WORD,
                           PARAM_SECTOR_BASE + PARAM_OFFSET_ETH_PORT, (uint32_t)g_eth_port);
     }
+#endif /* Ethernet disabled */
 
     /* 锁定Flash */
     HAL_FLASH_Lock();

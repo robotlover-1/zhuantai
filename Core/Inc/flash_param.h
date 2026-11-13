@@ -56,10 +56,11 @@
 /******************************************************************************************/
 /* External interface */
 /******************************************************************************************/
-extern u8  g_eth_ip[4];
-extern u8  g_eth_mask[4];
-extern u8  g_eth_gw[4];
-extern u16 g_eth_port;
+/* Ethernet disabled: network parameters are no longer stored */
+// extern u8  g_eth_ip[4];
+// extern u8  g_eth_mask[4];
+// extern u8  g_eth_gw[4];
+// extern u16 g_eth_port;
 
 void param_load_all(void);          /* Load all parameters from Flash (with validity check) */
 

@@ -67,11 +67,23 @@ void step_motor_init(void)
 	gpio_init_struct.Speed = GPIO_SPEED_FREQ_HIGH;		
 	HAL_GPIO_Init(ST1_IO_GPIO_PORT, &gpio_init_struct); 
 	dcmotor_stop(); 
-	gpio_init_struct.Pin = ST1_IN1_GPIO_PIN | ST1_IN2_GPIO_PIN;
-	gpio_init_struct.Mode = GPIO_MODE_INPUT;
-	gpio_init_struct.Pull = GPIO_PULLDOWN;
+	/* IN1(复位)/IN2(急停): 光耦输出, 24V 接入=低电平, 外部 4.7k 上拉, 内部不再上下拉 */
+	/* 两路都是 24V 接入触发 -> 下降沿; 复位与急停各自独立处理 */
+	gpio_init_struct.Pin = ST1_IN1_GPIO_PIN;
+	gpio_init_struct.Mode = GPIO_MODE_IT_FALLING;
+	gpio_init_struct.Pull = GPIO_NOPULL;
 	gpio_init_struct.Speed = GPIO_SPEED_FREQ_HIGH;
 	HAL_GPIO_Init(ST1_IN1_GPIO_PORT, &gpio_init_struct);
+
+	gpio_init_struct.Pin = ST1_IN2_GPIO_PIN;
+	gpio_init_struct.Mode = GPIO_MODE_IT_FALLING;
+	gpio_init_struct.Pull = GPIO_NOPULL;
+	gpio_init_struct.Speed = GPIO_SPEED_FREQ_HIGH;
+	HAL_GPIO_Init(ST1_IN2_GPIO_PORT, &gpio_init_struct);
+
+	/* PF6/PF7 共用 EXTI9_5 中断线 */
+	HAL_NVIC_SetPriority(EXTI9_5_IRQn, 1, 0);
+	HAL_NVIC_EnableIRQ(EXTI9_5_IRQn);
 	// 平式步进回零完成信号输入(双向光耦) PF8
 	gpio_init_struct.Pin = ST1_HOME_GPIO_PIN;
 	gpio_init_struct.Mode = GPIO_MODE_INPUT;

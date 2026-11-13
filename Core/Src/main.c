@@ -35,7 +35,7 @@
 #include "exti.h"
 #include "cmd_handler.h"
 #include "rtc.h"
-#include "eth.h"
+/* #include "eth.h" */            /* Ethernet disabled */
 
 /************************************************/
 /************************************************/
@@ -189,7 +189,8 @@ int main(void)
     /* 以太网初始化 (DM9000 + LwIP + TCP Server) */
     /* 放在 uart_init 之后: printf 可用, 可输出初始化日志 */
     /* 放在 __enable_irq 之前: 避免初始化未完成时中断干扰 */
-    eth_init();
+    /* Ethernet disabled: DM9000 + LwIP + TCP Server not initialized */
+    // eth_init();
 
   /* USER CODE BEGIN 2 */
     __enable_irq();                                            /* 开启全局中断，TIM6使用硬件中断 */
@@ -212,16 +213,6 @@ int main(void)
         // if (TIM5->SR & TIM_SR_UIF) { TIM5->SR = ~TIM_SR_UIF; printf("T5:500ms\r\n"); }
         // /* TIM4: 1s周期 */
         // if (TIM4->SR & TIM_SR_UIF) { TIM4->SR = ~TIM_SR_UIF; printf("T4:1s\r\n"); }
-        static u8 in1_last = 0xFF;  /* 0xFF=未初始化 */
-        static u8 in2_last = 0xFF;
-        u8 in1_now, in2_now;
-
-        /* 首次运行，读取当前引脚值作为初始状态，避免误触发 */
-        if (in1_last == 0xFF) {
-            in1_last = HAL_GPIO_ReadPin(ST1_IN1_GPIO_PORT, ST1_IN1_GPIO_PIN);
-            in2_last = HAL_GPIO_ReadPin(ST1_IN2_GPIO_PORT, ST1_IN2_GPIO_PIN);
-        }
-
         /* UART5接收由UART5_IRQHandler硬件中断完成，主循环无需轮询 */
         if (USART_RX_STA_4 & 0x8000)
         {
@@ -251,17 +242,18 @@ int main(void)
                 USART_RX_BUF[i] = 0;
         }
 
-        in1_now = HAL_GPIO_ReadPin(ST1_IN1_GPIO_PORT, ST1_IN1_GPIO_PIN);
-        if (in1_now == 1 && in1_last == 0)
+        /* ---- IN1 复位 / IN2 急停: EXTI 中断只置标志, 动作在主循环执行 ---- */
+        if (g_reset_req)
         {
+            g_reset_req = 0;
             printf("复位信号,报警清除!\r\n");
+            alarm = 0;          /* 复位清除所有错误: alarm + error */
             error = 0;
         }
 
-        in1_last = in1_now;
-        in2_now = HAL_GPIO_ReadPin(ST1_IN2_GPIO_PORT, ST1_IN2_GPIO_PIN);
-        if (in2_now == 0 && in2_last == 1)  /* 下降沿检测：24V正常时IN2=1，断电后IN2=0 */
+        if (g_estop_req)
         {
+            g_estop_req = 0;
             printf("急停信号!\r\n");
             dcmotor_stop();
             motor_pwm_set(0);
@@ -270,8 +262,7 @@ int main(void)
             error = 1;
         }
 
-        in2_last = in2_now;
-
+#if 0  /* Ethernet disabled */
         /* ---- 以太网处理 ---- */
         /* 1. LwIP 协议栈周期处理 (收包、定时器、发送) */
         MX_LWIP_Process();
@@ -292,6 +283,8 @@ int main(void)
                 for (i = 0; i < ETH_RX_BUF_SIZE; i++) g_eth_rx_buf[i] = 0;
             }
         }
+
+#endif /* Ethernet disabled */
 
         if (printf_flag == 1)
         {

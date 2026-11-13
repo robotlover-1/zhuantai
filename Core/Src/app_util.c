@@ -6,6 +6,7 @@
  */
 #include "app_util.h"
 #include "step_motor.h"
+#include "exti.h"
 #include "usart.h"
 #include "usart2.h"
 #include "atim.h"
@@ -134,14 +135,17 @@ void motor_start_motion(void)
 /******************************************************************************************/
 
 /**
- * @brief       24V断电检测
- * @retval      1-断电(已自动停止电机), 0-正常
+ * @brief       急停输入检测 (IN2/PF7: 24V 接入=低电平)
+ * @retval      1-急停触发(已自动停止电机), 0-正常
  */
 int check_24v_loss(void)
 {
-    if (HAL_GPIO_ReadPin(ST1_IN2_GPIO_PORT, ST1_IN2_GPIO_PIN) == 0)
+    /* EXTI 事件优先: 急停中断已置位, 运动循环中也能立即响应 */
+    if (g_estop_req ||
+        HAL_GPIO_ReadPin(ST1_IN2_GPIO_PORT, ST1_IN2_GPIO_PIN) == GPIO_PIN_RESET)
     {
-        printf("24V断电!\r\n");
+        g_estop_req = 0;
+        printf("急停信号!\r\n");
         motor_safe_stop();
         error = 1;
         return 1;

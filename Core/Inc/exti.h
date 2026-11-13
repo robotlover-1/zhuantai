@@ -15,5 +15,8 @@
 //All rights reserved									  
 ////////////////////////////////////////////////////////////////////////////////// 	
 
+extern volatile u8 g_reset_req;   /* IN1 复位事件 (EXTI) */
+extern volatile u8 g_estop_req;   /* IN2 急停事件 (EXTI) */
+
 void EXTI_Init(void);
 #endif

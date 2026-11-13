@@ -3,6 +3,14 @@
 #include "led.h"
 #include "key.h"
 #include "stdio.h"
+#include "step_motor.h"
+
+/* IN1(复位)/IN2(急停) 中断事件标志: ISR 置位, 主循环消费 */
+volatile u8 g_reset_req = 0;
+volatile u8 g_estop_req = 0;
+
+extern u8  run_flag;   /* main.c: TIM6 仅在 1/2/3 时输出 PWM */
+extern int error;
 
 //外部中断初始化
 void EXTI_Init(void)
@@ -33,17 +41,41 @@ void EXTI0_IRQHandler(void)
 //外部中断服务函数
 
 //GPIO_Pin:中断引脚号
+/* PF6(IN1)/PF7(IN2) 共用 EXTI9_5 中断线 */
+void EXTI9_5_IRQHandler(void)
+{
+    HAL_GPIO_EXTI_IRQHandler(ST1_IN1_GPIO_PIN);
+    HAL_GPIO_EXTI_IRQHandler(ST1_IN2_GPIO_PIN);
+}
+
+//外部中断服务函数
 void HAL_GPIO_EXTI_Callback(uint16_t GPIO_Pin)
 {
-	 //printf("进入外部中断\r\n");
-    delay_ms(10);      //消抖
     switch(GPIO_Pin)
     {
         case GPIO_PIN_0:
-				 Ring=1;
-				// HAL_NVIC_DisableIRQ(EXTI0_IRQn); 
-	 //printf("进入外部中断\r\n");
+            delay_ms(10);      // 消抖
+            Ring = 1;
             break;
-				default: break;
+
+        case GPIO_PIN_6:       /* IN1 复位信号: 24V 接入=低, 下降沿 */
+            if (HAL_GPIO_ReadPin(ST1_IN1_GPIO_PORT, ST1_IN1_GPIO_PIN) == GPIO_PIN_RESET)
+                g_reset_req = 1;
+            break;
+
+        case GPIO_PIN_7:       /* IN2 急停信号: 24V 接入=低, 下降沿 */
+            if (HAL_GPIO_ReadPin(ST1_IN2_GPIO_PORT, ST1_IN2_GPIO_PIN) == GPIO_PIN_RESET)
+            {
+                g_estop_req = 1;
+                /* 立即停机: 先清 run_flag 阻止 TIM6(PID, 优先级0) 继续写 PWM,
+                 * 再清两路 CCR; 顺序不能反, 否则 PWM 可能被重新写回非零 */
+                run_flag = 0;
+                motor_pwm_set(0);
+                error = 1;
+            }
+            break;
+
+        default:
+            break;
     }
 }

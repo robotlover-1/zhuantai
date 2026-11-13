@@ -188,7 +188,7 @@ extern float location;
 extern int32_t motor_pwm;
 extern int32_t force;
 extern int32_t force_F;
-//extern int error;
+extern int error;   /* estop safety latch: error=1 时禁止 PID 输出 */
 //float location_last = 0;
 int k_loop = 0;
 volatile uint32_t g_tick_ms = 0; /* 系统滴答时钟(ms) */
@@ -230,7 +230,12 @@ void HAL_TIM_PeriodElapsedCallback(TIM_HandleTypeDef *htim) {
     if (val % SMAPLSE_PID_SPEED == 0) /* 运行一次pid运算 */
     {
       k_loop++;
-      if (run_flag == 1) /* 双闭环控制 */
+      if (error != 0) /* 急停/故障锁定: 禁止 PWM 输出 */
+      {
+        run_flag = 0;
+        motor_pwm_set(0);
+      }
+      else if (run_flag == 1) /* 双闭环控制 */
       {
         motor_pwm = position_pid_speed(location);
         //      printf("速度占空比: %d\r\n",motor_pwm);
