@@ -1,0 +1,27 @@
+# ===== Keil MDK 编译产物 =====
+MDK-ARM/test/
+MDK-ARM/*.log
+MDK-ARM/*.uvguix.*
+MDK-ARM/test.bin
+
+# ===== 通用编译/调试产物 =====
+*.o
+*.crf
+*.d
+*.axf
+*.map
+*.lnp
+*.dep
+*.sct
+*.iex
+*.lst
+*.Bak
+*.bin
+*.hex
+*.elf
+
+# ===== 编辑器/系统 =====
+*.swp
+*~
+Thumbs.db
+desktop.ini
