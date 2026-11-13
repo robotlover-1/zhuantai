@@ -1,4 +1,5 @@
 #include "rtc.h"
+#include "flash_param.h"
 #include "stdio.h"
 #include "string.h"
 
@@ -28,6 +29,9 @@ static void rtc_parse_time(int *y, int *mon, int *d, int *hour, int *min, int *s
         if (strncmp(mon_str, months[i], 3) == 0) { *mon = i + 1; break; }
     sscanf(__TIME__, "%d:%d:%d", hour, min, sec);
 }
+
+static int rtc_restore_from_flash(int *y, int *mon, int *d,
+                                  int *h, int *min, int *s);
 
 void rtc_init(void)
 {
@@ -61,7 +65,9 @@ void rtc_init(void)
 	        if ((HAL_GetTick() - tick) > 100) break;
         RTC->PRER = (127 << 16) | 249;
 
-        rtc_parse_time(&y, &mon, &d, &hour, &min, &sec);
+        /* 优先从Flash备份恢复(掉电后保留上次校时), 无有效备份则用编译时间 */
+        if (!rtc_restore_from_flash(&y, &mon, &d, &hour, &min, &sec))
+            rtc_parse_time(&y, &mon, &d, &hour, &min, &sec);
         RTC->DR = (rtc_dec2bcd(y - 2000) << 16)
                 | (rtc_dec2bcd(mon) << 8)
                 | (rtc_dec2bcd(d) << 0);
@@ -129,4 +135,67 @@ void rtc_get_time_str(char *buf, int len)
              rtc_bcd2dec((tr >> 8) & 0x7F),
              rtc_bcd2dec(tr & 0x7F),
              g_tick_ms % 1000);
+}
+
+/**
+ * @brief       设置RTC时间
+ * @param       y: 年(2000~2099), mon: 月(1~12), d: 日(1~31)
+ * @param       h: 时(0~23), min: 分(0~59), s: 秒(0~59)
+ */
+void rtc_set_time(int y, int mon, int d, int h, int min, int s)
+{
+    uint32_t tick;
+
+    /* 解除写保护 */
+    RTC->WPR = 0xCA;
+    RTC->WPR = 0x53;
+
+    /* 进入初始化模式(先置INIT再等INITF, 顺序不能反) */
+    tick = HAL_GetTick();
+    RTC->ISR |= RTC_ISR_INIT;
+    while ((RTC->ISR & RTC_ISR_INITF) == 0)
+        if ((HAL_GetTick() - tick) > 100) break;
+
+    /* 写入日期和时间 */
+    RTC->DR = (rtc_dec2bcd(y - 2000) << 16)
+            | (rtc_dec2bcd(mon) << 8)
+            | (rtc_dec2bcd(d) << 0);
+    RTC->TR = (rtc_dec2bcd(h) << 16)
+            | (rtc_dec2bcd(min) << 8)
+            | (rtc_dec2bcd(s) << 0);
+
+    /* 退出初始化模式 */
+    RTC->ISR &= ~RTC_ISR_INIT;
+
+    /* 恢复写保护 */
+    RTC->WPR = 0xFF;
+}
+
+/**
+ * @brief       从Flash读取RTC时间备份
+ * @retval      1-成功恢复, 0-无有效备份
+ */
+static int rtc_restore_from_flash(int *y, int *mon, int *d,
+                                  int *h, int *min, int *s)
+{
+    uint32_t ymd = PARAM_READ(PARAM_OFFSET_RTC_YMD);
+    uint32_t hms = PARAM_READ(PARAM_OFFSET_RTC_HMS);
+
+    /* 擦除态(0xFFFFFFFF = 未写过) */
+    if (ymd == 0xFFFFFFFF || hms == 0xFFFFFFFF)
+        return 0;
+
+    *y   = (int)((ymd >> 16) & 0xFFFF);
+    *mon = (int)((ymd >> 8)  & 0xFF);
+    *d   = (int)((ymd >> 0)  & 0xFF);
+    *h   = (int)((hms >> 16) & 0xFF);
+    *min = (int)((hms >> 8)  & 0xFF);
+    *s   = (int)((hms >> 0)  & 0xFF);
+
+    /* 基本合法性检查 */
+    if (*y < 2025 || *y > 2099 || *mon < 1 || *mon > 12
+        || *d < 1 || *d > 31 || *h > 23 || *min > 59 || *s > 59)
+        return 0;
+
+    return 1;
 }

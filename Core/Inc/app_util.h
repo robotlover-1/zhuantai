@@ -1,4 +1,4 @@
-﻿/**
+/**
  ****************************************************************************************************
  * @file        app_util.h
  * @brief       应用层通用工具函数（消除重复代码）
@@ -36,6 +36,8 @@ int  wait_motion_done_or_error(void);   /* 等待运行结束或出错，返回e
 /******************************************************************************************/
 /* 运行中异常检测(在while循环中调用, 返回1表示需break) */
 int  check_24v_loss(void);              /* 24V断电检测, 断电自动停止电机并返回1 */
+
+extern u8 motion_timeout_limit;         /* Motion timeout limit in TIM5 ticks (0.5s/tick) */
 
 int  check_motion_timeout(int alarm_code, const char *msg); /* 超时检测, 超时自动停止并返回1 */
 

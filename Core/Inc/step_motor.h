@@ -1,4 +1,4 @@
-﻿/**
+/**
  ****************************************************************************************************
  * @brief       步进电机控制相关
  ****************************************************************************************************
@@ -64,9 +64,9 @@
 #define ST1_DONE_GPIO_PIN                       GPIO_PIN_3
 #define ST1_DONE_GPIO_CLK_ENABLE()              do{ __HAL_RCC_GPIOC_CLK_ENABLE(); }while(0)
 
-/* 报警信号输出(3.3V推挽) */
+/* 报警信号输出(24V信号输出2, 开漏, 低电平有效: 拉低=报警, 置高=消除) */
 #define ST1_ALARM_GPIO_PORT                     PC
-#define ST1_ALARM_GPIO_PIN                      GPIO_PIN_4
+#define ST1_ALARM_GPIO_PIN                      GPIO_PIN_2
 #define ST1_ALARM_GPIO_CLK_ENABLE()             do{ __HAL_RCC_GPIOC_CLK_ENABLE(); }while(0)
 
 /* 拍照信号输出(3.3V推挽) */

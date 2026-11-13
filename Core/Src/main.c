@@ -1,4 +1,4 @@
-﻿/* USER CODE BEGIN Header */
+/* USER CODE BEGIN Header */
 
 /**
   ******************************************************************************
@@ -57,9 +57,9 @@ int out;
 int Ring = 0;
 int Ding = 0;
 int pulse_add;
-int32_t force = 1000;
-int32_t force_F = 2500;
-int time_c = 200;
+int32_t force = 1500;
+int32_t force_F = 3500;
+int time_c = 80;
 int gravity_ff_amp   = 0;   /* 重力前馈: 正弦补偿幅值 (PWM) */
 int gravity_ff_phase = 0;   /* 重力前馈: 相位偏移 (编码器脉冲, 0~195999) */
 int duzhuan_flag;
@@ -92,7 +92,7 @@ float PrevError_S;      /* Error[-2] */
 float speed_m;          /* 电机速度 */
 float location;         /* 位置 */
 int32_t motor_pwm;      /* 电机PWM值 */
-int32_t pulse_low = 14000;  // 进孔脉冲数 (慢速段起始)
+int32_t pulse_low = 1000;   // 进孔脉冲数 (慢速段起始)
 int32_t pulse_buf = 30000;  // 缓冲段起始脉冲数 (三段式: 全速→缓冲→慢速)
 int time_buf = 500;         // 缓冲段入口速度 (S曲线起点, 推荐 force的50%~70%)
 int32_t pulse_out = 39200;  // 出孔脉冲数
@@ -146,6 +146,11 @@ int main(void)
   HAL_Init();
 
   /* USER CODE BEGIN Init */
+    /* Bootloader 跳转前执行了 cpsid i(关中断), 这里尽早开中断:
+     * 否则 PRIMASK=1 期间 SysTick 中断进不来, HAL_GetTick() 不递增,
+     * 初始化阶段(时钟/RTC/Flash)所有 HAL 超时判断都会失效变成死等。
+     * 冷启动时本句为无操作(复位后 PRIMASK 本来就是 0)。 */
+    __enable_irq();
     Stm32_Clock_Init();
     delay_init(168);
     rtc_init();                          /* 初始化RTC(从编译时间设初始值) */                   
@@ -172,6 +177,14 @@ int main(void)
   /* Re-restore TIM1 pins overwritten by MX_GPIO_Init (PA8/PA11 need AF_PP for PWM) */
   atim_timx_pwm_chy_init(3600 - 1, 10);
   uart_init(115200);                     /* 直接寄存器配置，无需HAL */
+
+    /* 开机时钟自检: 期望 SYSCLK=168000000, PCLK1=42000000, PCLK2=84000000
+     * 若数值不符, 说明时钟源/晶振有问题, UART 波特率会跟着偏 */
+    printf("\r\n[CLK] SYSCLK=%u HCLK=%u PCLK1=%u PCLK2=%u\r\n",
+           (unsigned int)HAL_RCC_GetSysClockFreq(),
+           (unsigned int)HAL_RCC_GetHCLKFreq(),
+           (unsigned int)HAL_RCC_GetPCLK1Freq(),
+           (unsigned int)HAL_RCC_GetPCLK2Freq());
 
     /* 以太网初始化 (DM9000 + LwIP + TCP Server) */
     /* 放在 uart_init 之后: printf 可用, 可输出初始化日志 */
@@ -232,7 +245,7 @@ int main(void)
             //     UART5->DR = USART_RX_BUF[i];
             // }
             //printf("\r\n");
-            printf("USART_RX_BUF: %s\r\n", USART_RX_BUF);
+            //printf("USART_RX_BUF: %s\r\n", USART_RX_BUF);
             cmd_dispatch(USART_RX_BUF, len);
             for (i = 0; i < len; i++)
                 USART_RX_BUF[i] = 0;
@@ -367,7 +380,7 @@ static void MX_GPIO_Init(void)
   HAL_GPIO_Init(GPIOF, &GPIO_InitStruct);
 
   /* --- PF6/PF7/PF8/PF9 由 step_motor_init() 管理 --- */
-  /* --- PC0/PC1/PC2 由 step_motor_init() 管理 --- */
+  /* --- PC1(使能)/PC2(报警,24V开漏)/PC3(到位)/PC5(拍照) 由 step_motor_init() 管理 --- */
   /*Configure GPIO pin : PA3 */
   GPIO_InitStruct.Pin = GPIO_PIN_3;
   GPIO_InitStruct.Mode = GPIO_MODE_AF_PP;

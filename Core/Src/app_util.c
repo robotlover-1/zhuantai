@@ -1,4 +1,4 @@
-﻿/**
+/**
  ****************************************************************************************************
  * @file        app_util.c
  * @brief       应用层通用工具函数实现
@@ -19,6 +19,7 @@
 extern u8 run_printf_flag;
 extern u8 run_flag;
 extern u8 printf_flag;
+extern u8 lx_quiet;
 extern int error;
 extern int alarm;
 extern int duzhuan_flag;
@@ -27,18 +28,23 @@ extern TIM_HandleTypeDef TIM5_Handler;
 extern int32_t total_cycles;
 extern void param_save_all(void);
 
+/* Motion timeout threshold in TIM5 ticks (0.5s each). Default 8 = ~4s.
+ * D0 alignment temporarily raises it so multi-hole moves are not aborted. */
+u8 motion_timeout_limit = 8;
+
 /******************************************************************************************/
 /* 报警/状态指示灯 */
 /******************************************************************************************/
 
 /**
- * @brief       报警IO闪烁（ALARM引脚输出50ms脉冲）
+ * @brief       报警IO输出（ALARM引脚输出50ms低电平脉冲, 24V输出低有效）
+ * @note        开漏: 拉低(NMOS导通)=报警, 置高(NMOS关断)=消除
  */
 void alarm_pulse(void)
 {
-    HAL_GPIO_WritePin(ST1_ALARM_GPIO_PORT, ST1_ALARM_GPIO_PIN, GPIO_PIN_SET);
-    delay_ms(50);
     HAL_GPIO_WritePin(ST1_ALARM_GPIO_PORT, ST1_ALARM_GPIO_PIN, GPIO_PIN_RESET);
+    delay_ms(50);
+    HAL_GPIO_WritePin(ST1_ALARM_GPIO_PORT, ST1_ALARM_GPIO_PIN, GPIO_PIN_SET);
 }
 
 /**
@@ -155,7 +161,7 @@ int check_24v_loss(void)
  */
 int check_motion_timeout(int alarm_code, const char *msg)
 {
-    if (time_out > 8)
+    if (time_out > motion_timeout_limit)
     {
         extern int32_t Encode_now;
         extern float SetPoint_C;
@@ -345,12 +351,12 @@ void handle_station_verify(int hal_start, int hal_end)
     {
         char ts[32]; rtc_get_time_str(ts, sizeof(ts));
         total_cycles++;
-        printf("[%s] 已经运动到位置:%d (总转动:%d)\r\n", ts, hal_end, total_cycles);
+        if (!lx_quiet) printf("[%s] 已经运动到位置:%d (总转动:%d)\r\n", ts, hal_end, total_cycles);
         /* 每1万次自动保存统计到Flash, 平衡数据持久性和Flash寿命 */
         if (total_cycles % 10000 == 0)
         {
             param_save_all();
-            printf(">>> 自动保存统计 (第%d次) <<<\r\n", total_cycles);
+            if (!lx_quiet) printf(">>> 自动保存统计 (第%d次) <<<\r\n", total_cycles);
         }
         done_pulse();
     }

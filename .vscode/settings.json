@@ -1,3 +1,10 @@
 {
-    "cmake.sourceDirectory": "C:/Users/28935/Desktop/test/Drivers/CMSIS/NN"
+    "cmake.sourceDirectory": "C:/Users/28935/Desktop/test/Drivers/CMSIS/NN",
+    "files.autoGuessEncoding": false,
+    "[c]": {
+        "files.encoding": "gbk"
+    },
+    "[cpp]": {
+        "files.encoding": "gbk"
+    }
 }

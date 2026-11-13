@@ -1,4 +1,4 @@
-﻿/**
+/**
  ****************************************************************************************************
  * @file        cmd_handler.c
  * @brief       串口命令处理函数实现
@@ -58,14 +58,16 @@ extern UART_HandleTypeDef UART4_Handler;
 extern UART_HandleTypeDef UART5_Handler;
 extern u8 USART_RX_BUF[];
 extern u16 USART_RX_STA;
+
+u8 lx_quiet = 0;  /* quiet mode for L goto: only final P is printed */
 extern u8 USART_TX_BUF[];
 extern u8 USART_TX_BUF_4[];
 extern int32_t addr;
 extern int32_t writeFlashData;
-extern u8  g_eth_ip[4];
-extern u8  g_eth_mask[4];
-extern u8  g_eth_gw[4];
-extern u16 g_eth_port;
+// extern u8  g_eth_ip[4];       /* 网络功能已停用 */
+// extern u8  g_eth_mask[4];
+// extern u8  g_eth_gw[4];
+// extern u16 g_eth_port;
 
 /******************************************************************************************/
 /* 参数设置类命令*/
@@ -114,27 +116,28 @@ void cmd_set_pulse_low(u8 *buf, int len) /* S: 慢速进孔脉冲数 */
     param_save_all();
 }
 
-void cmd_set_pulse_buf(u8 *buf, int len) /* BS: 缓冲段起始脉冲数 */
-{
-    int raw = 0;
-    sscanf((char *)buf, "BS:%d", &raw);
-    if (raw < 0) raw = 0;
-    if (raw > 50000) raw = 50000;
-    pulse_buf = raw;
-    printf("缓冲段起始脉冲数:%d (当前慢速段=%d)\r\n", pulse_buf, pulse_low);
-    param_save_all();
-}
-
-void cmd_set_speed_buf(u8 *buf, int len) /* BV: 缓冲段速度 */
-{
-    int raw = 0;
-    sscanf((char *)buf, "BV:%d", &raw);
-    if (raw < 0) raw = 0;
-    if (raw > 1000) raw = 1000;
-    time_buf = raw;
-    printf("缓冲段速度:%d (进孔速度=%d, 最大速度=%d)\r\n", time_buf, time_c, force);
-    param_save_all();
-}
+/* BS/BV: 缓冲段预留参数, 当前未启用 —— 命令已停用(去掉行首 // 即可恢复) */
+// void cmd_set_pulse_buf(u8 *buf, int len) /* BS: 缓冲段起始脉冲数 */
+// {
+//     int raw = 0;
+//     sscanf((char *)buf, "BS:%d", &raw);
+//     if (raw < 0) raw = 0;
+//     if (raw > 50000) raw = 50000;
+//     pulse_buf = raw;
+//     printf("缓冲段起始脉冲数:%d (当前慢速段=%d)\r\n", pulse_buf, pulse_low);
+//     param_save_all();
+// }
+//
+// void cmd_set_speed_buf(u8 *buf, int len) /* BV: 缓冲段速度 */
+// {
+//     int raw = 0;
+//     sscanf((char *)buf, "BV:%d", &raw);
+//     if (raw < 0) raw = 0;
+//     if (raw > 1000) raw = 1000;
+//     time_buf = raw;
+//     printf("缓冲段速度:%d (进孔速度=%d, 最大速度=%d)\r\n", time_buf, time_c, force);
+//     param_save_all();
+// }
 
 void cmd_set_photo_pos(u8 *buf, int len) /* P: 拍照孔位 */
 {
@@ -233,6 +236,30 @@ void cmd_set_pc(u8 *buf, int len) /* PC: PID采样周期(ms) */
     param_save_all();
 }
 
+/**
+ * @brief       TIME: 设置RTC时间
+ *              格式: TIME:2026-09-10 15:30:00
+ * @note        设置后立即写入RTC并保存到Flash(掉电后由rtc_init从Flash备份恢复)
+ */
+void cmd_set_time(u8 *buf, int len)
+{
+    int y = 2026, mon = 1, d = 1, h = 0, min = 0, sec = 0;
+    char ts[32];
+    (void)len;
+    sscanf((char *)buf, "TIME:%d-%d-%d %d:%d:%d", &y, &mon, &d, &h, &min, &sec);
+    if (y < 2025 || y > 2099) y = 2026;
+    if (mon < 1 || mon > 12) mon = 1;
+    if (d < 1 || d > 31) d = 1;
+    if (h < 0 || h > 23) h = 0;
+    if (min < 0 || min > 59) min = 0;
+    if (sec < 0 || sec > 59) sec = 0;
+
+    rtc_set_time(y, mon, d, h, min, sec);
+    param_save_all();          /* 保存参数并内联备份RTC时间到Flash */
+    rtc_get_time_str(ts, sizeof(ts));
+    printf("RTC: %s\r\n", ts);
+}
+
 /******************************************************************************************/
 /* 控制类命令*/
 /******************************************************************************************/
@@ -257,6 +284,7 @@ void cmd_clc(void) /* CLC: 报警清除 */
 void cmd_motor_init(void) /* D0: 电机初始化*/
 {
     motor_init();
+    
 }
 
 void cmd_hal_test(void) /* HAL: 霍尔位置检测*/
@@ -415,8 +443,8 @@ void cmd_show_params(void) /* PARA: 显示所有参数 */
     printf("F(最大速度): %d\r\n", force);
     printf("R(最大占空比): %d\r\n", force_F);
     printf("V(匀速进孔速度): %d\r\n", time_c);
-    printf("BS(缓冲段脉冲数): %d\r\n", pulse_buf);
-    printf("BV(缓冲段速度): %d\r\n", time_buf);
+    // printf("BS(缓冲段脉冲数): %d\r\n", pulse_buf);   /* BS/BV 未启用, 不显示 */
+    // printf("BV(缓冲段速度): %d\r\n", time_buf);
     printf("S(慢速进孔脉冲数): %d\r\n", pulse_low);
     printf("E(光电检测限制): %d\r\n", pluse_ele);
     printf("P(拍照孔位): %d\r\n", PhotoPos);
@@ -426,14 +454,14 @@ void cmd_show_params(void) /* PARA: 显示所有参数 */
     printf("PC(采样周期): %dms\r\n", g_pid_period_ms);
     printf("KP(位置环P): %.3f  KI: %.3f  KD: %.3f\r\n", g_pid_kp, g_pid_ki, g_pid_kd);
     printf("SK(速度环P): %.3f  SI: %.3f  SD: %.3f\r\n", g_pid_skp, g_pid_ski, g_pid_skd);
-    printf("--- 网络配置 ---\r\n");
-    printf("IP: %d.%d.%d.%d\r\n",
-           g_eth_ip[0], g_eth_ip[1], g_eth_ip[2], g_eth_ip[3]);
-    printf("MASK: %d.%d.%d.%d\r\n",
-           g_eth_mask[0], g_eth_mask[1], g_eth_mask[2], g_eth_mask[3]);
-    printf("GW: %d.%d.%d.%d\r\n",
-           g_eth_gw[0], g_eth_gw[1], g_eth_gw[2], g_eth_gw[3]);
-    printf("PORT: %d\r\n", g_eth_port);
+    // printf("--- 网络配置 ---\r\n");                   /* 网络功能已停用, 不显示 */
+    // printf("IP: %d.%d.%d.%d\r\n",
+    //        g_eth_ip[0], g_eth_ip[1], g_eth_ip[2], g_eth_ip[3]);
+    // printf("MASK: %d.%d.%d.%d\r\n",
+    //        g_eth_mask[0], g_eth_mask[1], g_eth_mask[2], g_eth_mask[3]);
+    // printf("GW: %d.%d.%d.%d\r\n",
+    //        g_eth_gw[0], g_eth_gw[1], g_eth_gw[2], g_eth_gw[3]);
+    // printf("PORT: %d\r\n", g_eth_port);
     printf("====================\r\n");
     printf("Alarm: %d  Error: %d\r\n", alarm, error);
     printf("Encode: %d  RunFlag: %d\r\n", Encode_now, run_flag);
@@ -442,6 +470,11 @@ void cmd_show_params(void) /* PARA: 显示所有参数 */
 void cmd_alarm(void) /* ALARM: 查询报警代码 */
 {
     printf("报警代码:%d\r\n", alarm);
+}
+
+void cmd_version(void) /* VER: 查询产品版本号 */
+{
+    printf("VERSION:%s\r\n", PRODUCT_VERSION);
 }
 
 void cmd_stat(void) /* STAT: 运动统计 */
@@ -471,10 +504,19 @@ void cmd_stat_clear(void) /* STATC: 清除运动统计 */
     printf("运动统计已清除\r\n");
 }
 
-void cmd_cycle(void) /* CYCLE: 查询总转动计数 (只读, 不可清零, 用于耐久验证) */
+void cmd_cycle(void) /* CYCLE: 查询总转动计数 (耐久验证, 可用 CC 清零) */
 {
     extern int32_t total_cycles;
     printf("总转动孔位计数: %d\r\n", total_cycles);
+}
+
+/* CC: 清零总转动计数并保存到 Flash (对齐 Test_2) */
+void cmd_cycle_clr(void)
+{
+    extern int32_t total_cycles;
+    total_cycles = 0;
+    param_save_all();
+    printf("总转动计数已清零: %d\r\n", total_cycles);
 }
 
 void cmd_save_cycle(void) /* SAVEC: 手动保存 total_cycles 到Flash (避免每次自动写Flash, 延长寿命) */
@@ -494,12 +536,18 @@ void cmd_goto_station(int station) /* L1-L5: 跳转到指定工位*/
         station_x = read_hal();
         if (station_x == station)
         {
-            printf("已在工位%d\r\n", station);
+            printf("已在工位, P%d\r\n", station);
             return;
         }
 
         DIR = dir_jud(station, station_x);
+        lx_quiet = 1;
         step_motor_LX(station, DIR);
+        lx_quiet = 0;
+        if (error == 0 && station_x == station)
+        {
+            printf("P%d\r\n", station);
+        }
     }
 }
 
@@ -665,140 +713,142 @@ void cmd_gmm_test(void) /* gmm: 反转拍照测试 */
     gff_gmm_loop(0);
 }
 
-/********************* 波形采集 DBG *********************/
-#define DBG_MAX  300
+/* 波形采集 DBG / DUMP / DP 调试功能已停用 (去掉行首 // 即可恢复) */
+// /********************* 波形采集 DBG *********************/
+// #define DBG_MAX  300
+//
+// static int32_t dbg_pos[DBG_MAX];
+// static float   dbg_spd[DBG_MAX];
+// static int     dbg_cnt = 0;
+//
+// void cmd_dbg_start(void) /* DBG: 采集一次正向运动的编码器数据 */
+// {
+//     printf("DBG 开始采集(250ms间隔, 最多%d点)...\r\n", DBG_MAX);
+//     error = 0; run_flag = 0; run_printf_flag = 0;
+//     if (ele_is_triggered() && run_printf_flag == 0 && error == 0 && run_flag == 0)
+//     {
+//         DIR = 0;
+//         motor_start_motion();
+//         SetPoint_C = Encode_now;
+//         SetPoint_P = Encode_now + 39200;
+//         run_flag = 1;
+//         dbg_cnt = 0;
+//         while (1)
+//         {
+//             if (dbg_cnt < DBG_MAX) {
+//                 dbg_pos[dbg_cnt] = Encode_now;
+//                 dbg_spd[dbg_cnt] = speed_m;
+//                 dbg_cnt++;
+//             }
+//
+//             delay_ms(25);  /* 25ms采样间隔，与PID同步 */
+//             if (run_printf_flag == 0) break;  /* 运动结束 */
+//             if (error) break;
+//         }
+//
+//         /* 等待安全停稳 */
+//         delay_ms(200);
+//     }
+//
+//     printf("DBG 采集结束, 共%d个点\r\n", dbg_cnt);
+// }
+//
+// void cmd_dbg_dump(void) /* DUMP: 打印采集的数据(CSV格式) */
+// {
+//     int i;
+//     printf("=== DBG DATA (CSV) ===\n");
+//     printf("idx,pos,speed\n");
+//     for (i = 0; i < dbg_cnt; i++) {
+//         printf("%d,%d,%.0f\n", i, (int)dbg_pos[i], (double)dbg_spd[i]);
+//     }
+//
+//     printf("=== DBG END ===\n");
+// }
+//
+// void cmd_dp(u8 *buf, int len) /* DP: 定时打印PID状态 (ms) */
+// {
+//     extern int dbg_print_ms;
+//     int raw = 0;
+//     sscanf((char *)buf, "DP:%d", &raw);
+//     if (raw < 0) raw = 0;
+//     if (raw > 10000) raw = 10000;
+//     dbg_print_ms = raw;
+//     if (dbg_print_ms > 0)
+//         printf("调试打印: 每%dms输出一次 PID状态 (DP:0 关闭)\r\n", dbg_print_ms);
+//     else
+//         printf("调试打印: 已关闭\r\n");
+// }
 
-static int32_t dbg_pos[DBG_MAX];
-static float   dbg_spd[DBG_MAX];
-static int     dbg_cnt = 0;
-
-void cmd_dbg_start(void) /* DBG: 采集一次正向运动的编码器数据 */
-{
-    printf("DBG 开始采集(250ms间隔, 最多%d点)...\r\n", DBG_MAX);
-    error = 0; run_flag = 0; run_printf_flag = 0;
-    if (ele_is_triggered() && run_printf_flag == 0 && error == 0 && run_flag == 0)
-    {
-        DIR = 0;
-        motor_start_motion();
-        SetPoint_C = Encode_now;
-        SetPoint_P = Encode_now + 39200;
-        run_flag = 1;
-        dbg_cnt = 0;
-        while (1)
-        {
-            if (dbg_cnt < DBG_MAX) {
-                dbg_pos[dbg_cnt] = Encode_now;
-                dbg_spd[dbg_cnt] = speed_m;
-                dbg_cnt++;
-            }
-
-            delay_ms(25);  /* 25ms采样间隔，与PID同步 */
-            if (run_printf_flag == 0) break;  /* 运动结束 */
-            if (error) break;
-        }
-
-        /* 等待安全停稳 */
-        delay_ms(200);
-    }
-
-    printf("DBG 采集结束, 共%d个点\r\n", dbg_cnt);
-}
-
-void cmd_dbg_dump(void) /* DUMP: 打印采集的数据(CSV格式) */
-{
-    int i;
-    printf("=== DBG DATA (CSV) ===\n");
-    printf("idx,pos,speed\n");
-    for (i = 0; i < dbg_cnt; i++) {
-        printf("%d,%d,%.0f\n", i, (int)dbg_pos[i], (double)dbg_spd[i]);
-    }
-
-    printf("=== DBG END ===\n");
-}
-
-void cmd_dp(u8 *buf, int len) /* DP: 定时打印PID状态 (ms) */
-{
-    extern int dbg_print_ms;
-    int raw = 0;
-    sscanf((char *)buf, "DP:%d", &raw);
-    if (raw < 0) raw = 0;
-    if (raw > 10000) raw = 10000;
-    dbg_print_ms = raw;
-    if (dbg_print_ms > 0)
-        printf("调试打印: 每%dms输出一次 PID状态 (DP:0 关闭)\r\n", dbg_print_ms);
-    else
-        printf("调试打印: 已关闭\r\n");
-}
-
-/**
- * @brief  IP: 设置本机IP地址
- *         格式: IP:192.168.1.100
- */
-void cmd_set_ip(u8 *buf, int len)
-{
-    int a = 192, b = 168, c = 1, d = 100;
-    (void)len;
-    sscanf((char *)buf, "IP:%d.%d.%d.%d", &a, &b, &c, &d);
-    if (a < 0 || a > 255) a = 192;
-    if (b < 0 || b > 255) b = 168;
-    if (c < 0 || c > 255) c = 1;
-    if (d < 0 || d > 255) d = 100;
-    g_eth_ip[0] = (u8)a;
-    g_eth_ip[1] = (u8)b;
-    g_eth_ip[2] = (u8)c;
-    g_eth_ip[3] = (u8)d;
-    printf("IP 已设置为: %d.%d.%d.%d (需发送RES复位生效)\r\n", a, b, c, d);
-    param_save_all();
-}
-
-/**
- * @brief  MASK: 设置子网掩码
- *         格式: MASK:255.255.255.0
- */
-void cmd_set_mask(u8 *buf, int len)
-{
-    int a = 255, b = 255, c = 255, d = 0;
-    (void)len;
-    sscanf((char *)buf, "MASK:%d.%d.%d.%d", &a, &b, &c, &d);
-    g_eth_mask[0] = (u8)a;
-    g_eth_mask[1] = (u8)b;
-    g_eth_mask[2] = (u8)c;
-    g_eth_mask[3] = (u8)d;
-    printf("MASK 已设置为: %d.%d.%d.%d (需发送RES复位生效)\r\n", a, b, c, d);
-    param_save_all();
-}
-
-/**
- * @brief  GW: 设置默认网关
- *         格式: GW:192.168.1.1
- */
-void cmd_set_gw(u8 *buf, int len)
-{
-    int a = 192, b = 168, c = 1, d = 1;
-    (void)len;
-    sscanf((char *)buf, "GW:%d.%d.%d.%d", &a, &b, &c, &d);
-    g_eth_gw[0] = (u8)a;
-    g_eth_gw[1] = (u8)b;
-    g_eth_gw[2] = (u8)c;
-    g_eth_gw[3] = (u8)d;
-    printf("GW 已设置为: %d.%d.%d.%d (需发送RES复位生效)\r\n", a, b, c, d);
-    param_save_all();
-}
-
-/**
- * @brief  PORT: 设置TCP监听端口
- *         格式: PORT:5000
- */
-void cmd_set_port(u8 *buf, int len)
-{
-    int port = 5000;
-    (void)len;
-    sscanf((char *)buf, "PORT:%d", &port);
-    if (port < 1 || port > 65535) port = 5000;
-    g_eth_port = (u16)port;
-    printf("PORT 已设置为: %d (需发送RES复位生效)\r\n", port);
-    param_save_all();
-}
+/* 网络参数设置命令已停用 (去掉行首 // 即可恢复) */
+// /**
+//  * @brief  IP: 设置本机IP地址
+//  *         格式: IP:192.168.1.100
+//  */
+// void cmd_set_ip(u8 *buf, int len)
+// {
+//     int a = 192, b = 168, c = 1, d = 100;
+//     (void)len;
+//     sscanf((char *)buf, "IP:%d.%d.%d.%d", &a, &b, &c, &d);
+//     if (a < 0 || a > 255) a = 192;
+//     if (b < 0 || b > 255) b = 168;
+//     if (c < 0 || c > 255) c = 1;
+//     if (d < 0 || d > 255) d = 100;
+//     g_eth_ip[0] = (u8)a;
+//     g_eth_ip[1] = (u8)b;
+//     g_eth_ip[2] = (u8)c;
+//     g_eth_ip[3] = (u8)d;
+//     printf("IP 已设置为: %d.%d.%d.%d (需发送RES复位生效)\r\n", a, b, c, d);
+//     param_save_all();
+// }
+//
+// /**
+//  * @brief  MASK: 设置子网掩码
+//  *         格式: MASK:255.255.255.0
+//  */
+// void cmd_set_mask(u8 *buf, int len)
+// {
+//     int a = 255, b = 255, c = 255, d = 0;
+//     (void)len;
+//     sscanf((char *)buf, "MASK:%d.%d.%d.%d", &a, &b, &c, &d);
+//     g_eth_mask[0] = (u8)a;
+//     g_eth_mask[1] = (u8)b;
+//     g_eth_mask[2] = (u8)c;
+//     g_eth_mask[3] = (u8)d;
+//     printf("MASK 已设置为: %d.%d.%d.%d (需发送RES复位生效)\r\n", a, b, c, d);
+//     param_save_all();
+// }
+//
+// /**
+//  * @brief  GW: 设置默认网关
+//  *         格式: GW:192.168.1.1
+//  */
+// void cmd_set_gw(u8 *buf, int len)
+// {
+//     int a = 192, b = 168, c = 1, d = 1;
+//     (void)len;
+//     sscanf((char *)buf, "GW:%d.%d.%d.%d", &a, &b, &c, &d);
+//     g_eth_gw[0] = (u8)a;
+//     g_eth_gw[1] = (u8)b;
+//     g_eth_gw[2] = (u8)c;
+//     g_eth_gw[3] = (u8)d;
+//     printf("GW 已设置为: %d.%d.%d.%d (需发送RES复位生效)\r\n", a, b, c, d);
+//     param_save_all();
+// }
+//
+// /**
+//  * @brief  PORT: 设置TCP监听端口
+//  *         格式: PORT:5000
+//  */
+// void cmd_set_port(u8 *buf, int len)
+// {
+//     int port = 5000;
+//     (void)len;
+//     sscanf((char *)buf, "PORT:%d", &port);
+//     if (port < 1 || port > 65535) port = 5000;
+//     g_eth_port = (u16)port;
+//     printf("PORT 已设置为: %d (需发送RES复位生效)\r\n", port);
+//     param_save_all();
+// }
 
 /******************************************************************************************/
 /* 命令分发函数 */
@@ -812,6 +862,14 @@ void cmd_set_port(u8 *buf, int len)
 
 int cmd_dispatch(u8 *buf, int len)
 {
+
+    /* TIME: 设置RTC时间 (格式 YYYY-MM-DD hh:mm:ss) */
+    if (buf[0] == 'T' && buf[1] == 'I' && buf[2] == 'M' &&
+        buf[3] == 'E' && buf[4] == ':')
+    {
+        cmd_set_time(buf, len);
+        return 1;
+    }
 
     /* 参数设置类(X:num格式) */
     if (buf[0] == 'T' && buf[1] == ':')       /* T: 大循环次数*/
@@ -856,27 +914,27 @@ int cmd_dispatch(u8 *buf, int len)
         return 1;
     }
 
-    /* 网络参数设置 (IP/MASK/GW/PORT) */
-    if (buf[0] == 'I' && buf[1] == 'P' && buf[2] == ':')
-    {
-        cmd_set_ip(buf, len);
-        return 1;
-    }
-    if (buf[0] == 'M' && buf[1] == 'A' && buf[2] == 'S' && buf[3] == 'K' && buf[4] == ':')
-    {
-        cmd_set_mask(buf, len);
-        return 1;
-    }
-    if (buf[0] == 'G' && buf[1] == 'W' && buf[2] == ':')
-    {
-        cmd_set_gw(buf, len);
-        return 1;
-    }
-    if (buf[0] == 'P' && buf[1] == 'O' && buf[2] == 'R' && buf[3] == 'T' && buf[4] == ':')
-    {
-        cmd_set_port(buf, len);
-        return 1;
-    }
+    /* 网络参数设置 (IP/MASK/GW/PORT) —— 网络功能已停用 */
+    // if (buf[0] == 'I' && buf[1] == 'P' && buf[2] == ':')
+    // {
+    //     cmd_set_ip(buf, len);
+    //     return 1;
+    // }
+    // if (buf[0] == 'M' && buf[1] == 'A' && buf[2] == 'S' && buf[3] == 'K' && buf[4] == ':')
+    // {
+    //     cmd_set_mask(buf, len);
+    //     return 1;
+    // }
+    // if (buf[0] == 'G' && buf[1] == 'W' && buf[2] == ':')
+    // {
+    //     cmd_set_gw(buf, len);
+    //     return 1;
+    // }
+    // if (buf[0] == 'P' && buf[1] == 'O' && buf[2] == 'R' && buf[3] == 'T' && buf[4] == ':')
+    // {
+    //     cmd_set_port(buf, len);
+    //     return 1;
+    // }
 
     if (buf[0] == 'P' && buf[1] == ':')       /* P: 拍照孔位 */
     {
@@ -892,18 +950,18 @@ int cmd_dispatch(u8 *buf, int len)
         return 1;
     }
 
-    /* 三段式缓冲段参数 */
-    if (buf[0] == 'B' && buf[1] == 'S' && buf[2] == ':')    /* BS: 缓冲段起始脉冲数 */
-    {
-        cmd_set_pulse_buf(buf, len);
-        return 1;
-    }
-
-    if (buf[0] == 'B' && buf[1] == 'V' && buf[2] == ':')    /* BV: 缓冲段速度 */
-    {
-        cmd_set_speed_buf(buf, len);
-        return 1;
-    }
+    /* 三段式缓冲段参数 BS/BV —— 未启用, 已停用 */
+    // if (buf[0] == 'B' && buf[1] == 'S' && buf[2] == ':')    /* BS: 缓冲段起始脉冲数 */
+    // {
+    //     cmd_set_pulse_buf(buf, len);
+    //     return 1;
+    // }
+    //
+    // if (buf[0] == 'B' && buf[1] == 'V' && buf[2] == ':')    /* BV: 缓冲段速度 */
+    // {
+    //     cmd_set_speed_buf(buf, len);
+    //     return 1;
+    // }
 
     /* PID参数设置类 (KP/KI/KD 整数×1000, SK/SI/SD 整数×100) */
     if (buf[0] == 'K' && buf[1] == 'P' && buf[2] == ':')    /* KP: 位置环P增益 */
@@ -1071,6 +1129,12 @@ int cmd_dispatch(u8 *buf, int len)
         return 1;
     }
 
+    if (buf[0] == 'V' && buf[1] == 'E' && buf[2] == 'R')    /* VER: 查询产品版本号 */
+    {
+        cmd_version();
+        return 1;
+    }
+
     if (buf[0] == 'A' && buf[1] == 'L' && buf[2] == 'A' &&
         buf[3] == 'R' && buf[4] == 'M')
     {
@@ -1100,6 +1164,12 @@ int cmd_dispatch(u8 *buf, int len)
         return 1;
     }
 
+    if (buf[0] == 'C' && buf[1] == 'C')       /* CC: 清零总转动计数 */
+    {
+        cmd_cycle_clr();
+        return 1;
+    }
+
     if (buf[0] == 'P' && buf[1] == 'A' && buf[2] == 'R' && buf[3] == 'A')
     {
         cmd_show_params();
@@ -1109,8 +1179,12 @@ int cmd_dispatch(u8 *buf, int len)
     /* 工位跳转 */
     if (buf[0] == 'L' && buf[1] >= '1' && buf[1] <= '5')
     {
-        //printf("L%c:%.*s\r\n", buf[1], len, buf);
+        printf("L%c\r\n", buf[1]);
         cmd_goto_station(buf[1] - '0');
+        return 1;
+    }
+    if (buf[0] == 'L' && buf[1] == '?'){
+        printf("P%d\r\n", read_hal());
         return 1;
     }
 
@@ -1143,23 +1217,24 @@ int cmd_dispatch(u8 *buf, int len)
         return 1;
     }
 
-    if (buf[0] == 'D' && buf[1] == 'B' && buf[2] == 'G')
-    {
-        cmd_dbg_start();
-        return 1;
-    }
-
-    if (buf[0] == 'D' && buf[1] == 'U' && buf[2] == 'M' && buf[3] == 'P')
-    {
-        cmd_dbg_dump();
-        return 1;
-    }
-
-    if (buf[0] == 'D' && buf[1] == 'P' && buf[2] == ':')    /* DP: 定时打印PID状态 */
-    {
-        cmd_dp(buf, len);
-        return 1;
-    }
+    /* DBG / DUMP / DP 调试命令 —— 已停用 */
+    // if (buf[0] == 'D' && buf[1] == 'B' && buf[2] == 'G')
+    // {
+    //     cmd_dbg_start();
+    //     return 1;
+    // }
+    //
+    // if (buf[0] == 'D' && buf[1] == 'U' && buf[2] == 'M' && buf[3] == 'P')
+    // {
+    //     cmd_dbg_dump();
+    //     return 1;
+    // }
+    //
+    // if (buf[0] == 'D' && buf[1] == 'P' && buf[2] == ':')    /* DP: 定时打印PID状态 */
+    // {
+    //     cmd_dp(buf, len);
+    //     return 1;
+    // }
 
     return 0; /* 无法识别 */
 }

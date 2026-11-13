@@ -1,4 +1,4 @@
-﻿#include "sys.h"
+#include "sys.h"
 #include "usart.h"
 #include "eth.h"
 #if SYSTEM_SUPPORT_OS
@@ -53,6 +53,7 @@ UART_HandleTypeDef UART5_Handler;
 void uart_init(u32 bound)
 {
     u32 temp;
+    u32 pclk1;
     u16 mantissa;
     u16 fraction;
 
@@ -75,10 +76,13 @@ void uart_init(u32 bound)
     GPIOD->PUPDR   &= ~(3 << 4);  GPIOD->PUPDR   |= (1 << 4);
     GPIOD->AFR[0]  &= ~(0xF << 8); GPIOD->AFR[0] |= (8 << 8);
 
-    /* 波特率 = 42MHz / (16 * bound) */
-    temp = 42000000 / (bound * 16);
+    /* 波特率: UART5 挂 APB1, 按实测 PCLK1 计算(不再硬编码 42MHz)。
+     * 这样即使系统时钟偏离 168MHz, 波特率依然准确。
+     * BRR = mantissa<<4 | fraction, fraction 四舍五入(HAL 同款算法)。 */
+    pclk1 = HAL_RCC_GetPCLK1Freq();
+    temp = pclk1 / (bound * 16);
     mantissa = (u16)(temp);
-    fraction = (u16)(42000000 % (bound * 16) * 16 / (bound * 16) + 0.5);
+    fraction = (u16)(((pclk1 % (bound * 16)) * 16 + (bound * 16) / 2) / (bound * 16));
     UART5->BRR = (mantissa << 4) | (fraction & 0xF);
 
     /* 先使能UART、TX、RX（暂不开RXNE中断，防止TX稳定前的噪声） */

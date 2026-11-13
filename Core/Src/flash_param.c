@@ -10,6 +10,7 @@
 #include "usart.h"
 #include "pid.h"
 
+
 /******************************************************************************************/
 /* External variable declarations */
 /******************************************************************************************/
@@ -53,7 +54,7 @@ void param_load_all(void)
 
     /* force - max speed */
     val = PARAM_READ(PARAM_OFFSET_FORCE);
-    printf("Flash read - force: %d\r\n", val);
+    // printf("Flash read - force: %d\r\n", val);
     if (val >= 0 && val <= 1500)
         force = val;
     else
@@ -62,7 +63,7 @@ void param_load_all(void)
     //printf("设置F: %d\r\n", force);
     /* force_F - max duty */
     val = PARAM_READ(PARAM_OFFSET_FORCE_F);
-        printf("Flash read - duty: %d\r\n", val);
+        // printf("Flash read - duty: %d\r\n", val);
     if (val >= 0 && val <= 3599)
         force_F = val;
     else
@@ -71,67 +72,67 @@ void param_load_all(void)
     //printf("R: %d\r\n", force_F);
     /* time_c - hole entry speed */
     val = PARAM_READ(PARAM_OFFSET_TIME_C);
-    printf("Flash read - hole speed: %d\r\n", val);
+    // printf("Flash read - hole speed: %d\r\n", val);
     if (val >= 0 && val <= 1000)
         time_c = val;
     else
-        time_c = 200;
+        time_c = 80;
     printf("Hole speed(V): %d\r\n", time_c);
     //printf("V: %d\r\n", time_c);
 
     /* pulse_low - 进孔脉冲数 */
     val = PARAM_READ(PARAM_OFFSET_PULSE_LOW);
-    printf("Flash read - pulse_low: %d\r\n", val);
+    // printf("Flash read - pulse_low: %d\r\n", val);
     if (val >= 0 && val <= 20000)
         pulse_low = val;
     else
-        pulse_low = 20000;
+        pulse_low = 1000;
     printf("Pulse low(S): %d\r\n", pulse_low);
     //printf("S: %d\r\n", pulse_low);
 
     /* pulse_buf - buffer segment start pulse count */
     val = PARAM_READ(PARAM_OFFSET_PULSE_BUF);
-    printf("Flash read - pulse_buf: %d\r\n", val);
+    // printf("Flash read - pulse_buf: %d\r\n", val);
     if (val >= 0 && val <= 50000)
         pulse_buf = val;
     else
         pulse_buf = 30000;
-    printf("Pulse buf(BS): %d\r\n", pulse_buf);
+    // printf("Pulse buf(BS): %d\r\n", pulse_buf);   /* BS 已停用 */
 
     /* time_buf - buffer segment speed */
     val = PARAM_READ(PARAM_OFFSET_TIME_BUF);
-    printf("Flash read - time_buf: %d\r\n", val);
+    // printf("Flash read - time_buf: %d\r\n", val);
     if (val >= 0 && val <= 1000)
         time_buf = (int)val;
     else
         time_buf = 300;
-    printf("Time buf(BV): %d\r\n", time_buf);
+    // printf("Time buf(BV): %d\r\n", time_buf);     /* BV 已停用 */
 
     /* gravity_ff_amp - gravity feedforward: sine amplitude */
     val = PARAM_READ(PARAM_OFFSET_FF_AMP);
-    printf("Flash read - FF amp: %d\r\n", val);
+    // printf("Flash read - FF amp: %d\r\n", val);
     if (val >= 0 && val <= 500)
         gravity_ff_amp = (int)val;
     else
         gravity_ff_amp = 0;
-    printf("FF amp(FA): %d\r\n", gravity_ff_amp);
+    // printf("FF amp(FA): %d\r\n", gravity_ff_amp);   /* FA 无对应命令, 未启用 */
 
     /* gravity_ff_phase - gravity feedforward: phase offset */
     val = PARAM_READ(PARAM_OFFSET_FF_PHASE);
-    printf("Flash read - FF phase: %d\r\n", val);
+    // printf("Flash read - FF phase: %d\r\n", val);
     if (val >= 0 && val <= 195999)
         gravity_ff_phase = (int)val;
     else
         gravity_ff_phase = 0;
-    printf("FF phase(FP): %d\r\n", gravity_ff_phase);
+    // printf("FF phase(FP): %d\r\n", gravity_ff_phase);   /* FP 无对应命令, 未启用 */
 
     /* pluse_ele - photo sensor pulse limit */
     val = PARAM_READ(PARAM_OFFSET_PLUSE_ELE);
-    printf("Flash read - pluse_ele: %d\r\n", val);
+    // printf("Flash read - pluse_ele: %d\r\n", val);
     if (val >= 0 && val <= 39000)
         pluse_ele = val;
     else
-        pluse_ele = 38000;
+        pluse_ele = 34000;
     printf("Pluse ele(E): %d\r\n", pluse_ele);
     //printf("E: %d\r\n", pluse_ele);
 
@@ -219,7 +220,7 @@ void param_load_all(void)
         undershoot_cnt = (int)val;
     else
         undershoot_cnt = 0;
-    printf("Undershoot: %d\r\n", undershoot_cnt);
+    // printf("Undershoot: %d\r\n", undershoot_cnt);   /* 开机不打印, 需要时用 STAT 查询 */
 
     /* overshoot_cnt */
     val = PARAM_READ(PARAM_OFFSET_OVER_CNT);
@@ -227,7 +228,7 @@ void param_load_all(void)
         overshoot_cnt = (int)val;
     else
         overshoot_cnt = 0;
-    printf("Overshoot: %d\r\n", overshoot_cnt);
+    // printf("Overshoot: %d\r\n", overshoot_cnt);
 
     /* passhole_cnt - 过孔位累计计数 */
     val = PARAM_READ(PARAM_OFFSET_PASSHOLE_CNT);
@@ -235,7 +236,7 @@ void param_load_all(void)
         passhole_cnt = (int)val;
     else
         passhole_cnt = 0;
-    printf("passhole_cnt: %d\r\n", passhole_cnt);
+    // printf("passhole_cnt: %d\r\n", passhole_cnt);
 
     /* Update flag */
     writeFlashData = PARAM_READ(PARAM_OFFSET_UPDATE);
@@ -251,8 +252,8 @@ void param_load_all(void)
             g_eth_ip[3] = (u8)((raw >> 24) & 0xFF);
         }
     }
-    printf("IP: %d.%d.%d.%d\r\n",
-           g_eth_ip[0], g_eth_ip[1], g_eth_ip[2], g_eth_ip[3]);
+    // printf("IP: %d.%d.%d.%d\r\n",                 /* 网络功能已停用 */
+    //        g_eth_ip[0], g_eth_ip[1], g_eth_ip[2], g_eth_ip[3]);
 
     /* Subnet mask */
     {
@@ -264,8 +265,8 @@ void param_load_all(void)
             g_eth_mask[3] = (u8)((raw >> 24) & 0xFF);
         }
     }
-    printf("MASK: %d.%d.%d.%d\r\n",
-           g_eth_mask[0], g_eth_mask[1], g_eth_mask[2], g_eth_mask[3]);
+    // printf("MASK: %d.%d.%d.%d\r\n",
+    //        g_eth_mask[0], g_eth_mask[1], g_eth_mask[2], g_eth_mask[3]);
 
     /* Gateway */
     {
@@ -277,8 +278,8 @@ void param_load_all(void)
             g_eth_gw[3] = (u8)((raw >> 24) & 0xFF);
         }
     }
-    printf("GW: %d.%d.%d.%d\r\n",
-           g_eth_gw[0], g_eth_gw[1], g_eth_gw[2], g_eth_gw[3]);
+    // printf("GW: %d.%d.%d.%d\r\n",
+    //        g_eth_gw[0], g_eth_gw[1], g_eth_gw[2], g_eth_gw[3]);
 
     /* TCP port */
     {
@@ -287,7 +288,7 @@ void param_load_all(void)
             g_eth_port = (u16)raw;
         }
     }
-    printf("PORT: %d\r\n", g_eth_port);
+    // printf("PORT: %d\r\n", g_eth_port);
 }
 
 /**
@@ -308,6 +309,11 @@ void param_save_all(void)
     f.Sector = PARAM_SECTOR;
     f.NbSectors = 1;
     f.VoltageRange = FLASH_VOLTAGE_RANGE_3;
+
+    /* 先清掉可能残留的flash错误标志: HAL的FLASH_WaitForLastOperation只读不清,
+     * 一旦有OPERR/WRPERR/PGAERR/PGPERR/PGSERR残留, 后续擦除/编程会直接返回错误而不执行 */
+    __HAL_FLASH_CLEAR_FLAG(FLASH_FLAG_EOP | FLASH_FLAG_OPERR | FLASH_FLAG_WRPERR |
+                           FLASH_FLAG_PGAERR | FLASH_FLAG_PGPERR | FLASH_FLAG_PGSERR);
     HAL_FLASHEx_Erase(&f, &PageError);
 
     /* Write all parameters sequentially */
@@ -421,9 +427,16 @@ void param_save_all(void)
  * 只编程不擦除: 写1依赖cmd_res先param_save_all整扇区擦除(该地址在Sector7内);
  * 写0由1或0xFF直接编程得到; 值相同则跳过, 减少Flash磨损 */
 void write_update_flag(uint32_t val) {
+#if FLASH_DBG
+    printf("[FLG] write val=%u before=0x%08X\r\n", (unsigned)val,
+           (unsigned)*(__IO uint32_t *)UPDATE_FLAG_ADDR);
+#endif
     if (*(__IO uint32_t *)UPDATE_FLAG_ADDR == val) return;
 
     HAL_FLASH_Unlock();
+    /* 同上: 清残留错误标志, 否则编程会被直接拒绝而不执行 */
+    __HAL_FLASH_CLEAR_FLAG(FLASH_FLAG_EOP | FLASH_FLAG_OPERR | FLASH_FLAG_WRPERR |
+                           FLASH_FLAG_PGAERR | FLASH_FLAG_PGPERR | FLASH_FLAG_PGSERR);
     HAL_FLASH_Program(FLASH_TYPEPROGRAM_WORD, UPDATE_FLAG_ADDR, val);
     HAL_FLASH_Lock();
 }

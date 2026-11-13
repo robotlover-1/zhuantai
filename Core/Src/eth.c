@@ -147,19 +147,19 @@ int dm9000_hw_init(uint8_t *mac_addr)
     pid = (dm9000_reg_read(DM9000_PIDH) << 8) | dm9000_reg_read(DM9000_PIDL);
 
     if (vid != 0x0A46 || pid != 0x9000) {
-        printf("[ETH] DM9000 NOT FOUND! VID=0x%04X PID=0x%04X (expected 0x0A46/0x9000)\r\n",
-               vid, pid);
+        // printf("[ETH] DM9000 NOT FOUND! VID=0x%04X PID=0x%04X (expected 0x0A46/0x9000)\r\n",
+        //        vid, pid);
         return -1;
     }
-    printf("[ETH] DM9000 OK VID=0x%04X PID=0x%04X\r\n", vid, pid);
+    // printf("[ETH] DM9000 OK VID=0x%04X PID=0x%04X\r\n", vid, pid);
 
     /* 读取 MAC 地址 (PAR 寄存器 0x10~0x15) */
     for (i = 0; i < 6; i++) {
         mac_addr[i] = dm9000_reg_read(DM9000_PAR + i);
     }
-    printf("[ETH] MAC: %02X:%02X:%02X:%02X:%02X:%02X\r\n",
-           mac_addr[0], mac_addr[1], mac_addr[2],
-           mac_addr[3], mac_addr[4], mac_addr[5]);
+    // printf("[ETH] MAC: %02X:%02X:%02X:%02X:%02X:%02X\r\n",
+    //        mac_addr[0], mac_addr[1], mac_addr[2],
+    //        mac_addr[3], mac_addr[4], mac_addr[5]);
 
     /* 配置: 正常模式, 清除所有中断 */
     dm9000_reg_write(DM9000_NCR, 0x00);
@@ -437,7 +437,7 @@ int eth_init(void)
 
     /* 2. LwIP 初始化 */
     lwip_init();
-    printf("[ETH] LwIP init OK\r\n");
+    // printf("[ETH] LwIP init OK\r\n");
 
     /* 3. 配置 IP 地址 */
     IP4_ADDR(&g_ipaddr,
@@ -450,32 +450,32 @@ int eth_init(void)
     /* 4. 添加网络接口 */
     if (netif_add(&g_netif, &g_ipaddr, &g_netmask, &g_gw,
                   NULL, ethernetif_init, netif_input) == NULL) {
-        printf("[ETH] netif_add failed!\r\n");
+        // printf("[ETH] netif_add failed!\r\n");
         return -2;
     }
 
     netif_set_default(&g_netif);
     netif_set_up(&g_netif);
 
-    printf("[ETH] netif up: %d.%d.%d.%d\r\n",
-           g_eth_ip[0], g_eth_ip[1], g_eth_ip[2], g_eth_ip[3]);
+    // printf("[ETH] netif up: %d.%d.%d.%d\r\n",
+    //        g_eth_ip[0], g_eth_ip[1], g_eth_ip[2], g_eth_ip[3]);
 
     /* 5. 创建 TCP Server */
     g_tcp_pcb = tcp_new();
     if (g_tcp_pcb == NULL) {
-        printf("[ETH] tcp_new failed!\r\n");
+        // printf("[ETH] tcp_new failed!\r\n");
         return -2;
     }
 
     if (tcp_bind(g_tcp_pcb, IP_ADDR_ANY, g_eth_port) != ERR_OK) {
-        printf("[ETH] tcp_bind port %d failed!\r\n", g_eth_port);
+        // printf("[ETH] tcp_bind port %d failed!\r\n", g_eth_port);
         return -2;
     }
 
     g_tcp_pcb = tcp_listen(g_tcp_pcb);
     tcp_accept(g_tcp_pcb, tcp_accept_cb);
 
-    printf("[ETH] TCP Server listening on port %d\r\n", g_eth_port);
+    // printf("[ETH] TCP Server listening on port %d\r\n", g_eth_port);
 
     return 0;
 }

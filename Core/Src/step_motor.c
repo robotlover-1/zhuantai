@@ -1,4 +1,4 @@
-﻿#include "step_motor.h"
+#include "step_motor.h"
 #include "atim.h"
 #include "app_util.h"
 #include "math.h"
@@ -8,6 +8,9 @@
 #include "key.h"
 #include "stdio.h"
 #include "rtc.h"
+
+/* D0 找孔速度: 找孔时临时把 V(time_c) 覆盖成此值(慢速环的目标速度) */
+#define MOTOR_INIT_SPEED    120
 
 extern TIM_HandleTypeDef g_timx_pwm_chy_handle;
 extern TIM_HandleTypeDef g_timx_encode_chy_handle;
@@ -81,10 +84,11 @@ void step_motor_init(void)
 	gpio_init_struct.Speed = GPIO_SPEED_FREQ_HIGH;
 	HAL_GPIO_Init(ST1_DONE_GPIO_PORT, &gpio_init_struct);
 	gpio_init_struct.Pin = ST1_ALARM_GPIO_PIN;
-	gpio_init_struct.Mode = GPIO_MODE_OUTPUT_PP;  /* 推挽输出(3.3V) */
+	gpio_init_struct.Mode = GPIO_MODE_OUTPUT_OD;  /* 开漏输出(24V信号输出2, 低有效) */
 	gpio_init_struct.Pull = GPIO_NOPULL;
 	gpio_init_struct.Speed = GPIO_SPEED_FREQ_HIGH;
 	HAL_GPIO_Init(ST1_ALARM_GPIO_PORT, &gpio_init_struct);
+	HAL_GPIO_WritePin(ST1_ALARM_GPIO_PORT, ST1_ALARM_GPIO_PIN, GPIO_PIN_SET); /* 初始无报警(NMOS关断) */
 
 	/* PC5: 拍照信号输出(3.3V推挽) */
 	ST1_PHOTO_GPIO_CLK_ENABLE();
@@ -98,12 +102,14 @@ void step_motor_init(void)
 extern u8 run_printf_flag;
 extern u8 run_flag;
 extern u8 printf_flag;
-extern int time_delay; 
+extern int time_c;          /* 匀速进孔速度(V), D0 找孔时临时覆盖 */
+extern int time_delay;
 extern int station_x;  
 extern int error;
 extern int DIR;	  
 extern int start; 
 extern u8 time_out;
+extern u8 motion_timeout_limit;
 extern TIM_HandleTypeDef TIM5_Handler; 
 extern int32_t Encode_now;
 extern int out;
@@ -118,6 +124,7 @@ extern int undershoot_cnt;  /* 欠冲计数 */
 extern int overshoot_cnt;   /* 过冲计数 */
 extern int passhole_cnt;    /* 过孔位计数 */
 float SetPluse;
+extern u8 lx_quiet;
 
 extern int alarm;						 
 
@@ -128,14 +135,14 @@ void step_motor_motion(int num, int dir)
 	hal_x = read_hal(); 
 	if (error == 1)
 	{
-		printf("电机初始化失败!\r\n");
+		printf("Motor init failed!\r\n");
 		return;
 	}
 
 	if (hal_x == 1 || hal_x == 2 || hal_x == 3 || hal_x == 4 || hal_x == 5)
 	{
 		char ts[32]; rtc_get_time_str(ts, sizeof(ts));
-printf("[%s] 当前位置:%d\r\n", ts, hal_x);
+if (!lx_quiet) printf("[%s] Pos:%d\r\n", ts, hal_x);
 	}
 
 	if (run_printf_flag == 0 && error == 0 && run_flag == 0) 
@@ -160,7 +167,7 @@ printf("[%s] 当前位置:%d\r\n", ts, hal_x);
 							Ring = 0;
 							SetPluse = Encode_now - SetPoint_C;
 							motor_stop_normal();
-							//printf("运行完成!\r\n");
+							//printf("Run done!\r\n");
 							delay_ms(500);
 							if (Encode_now > SetPoint_C + 1000){
 								error = 0;
@@ -169,7 +176,7 @@ printf("[%s] 当前位置:%d\r\n", ts, hal_x);
 							{
 								error = 1;
 								alarm = 3;
-								printf("光电检测异常!\r\n");
+								printf("Photo abnormal!\r\n");
 								alarm_pulse();
 							}
 							//printf("before break\r\n");
@@ -177,28 +184,29 @@ printf("[%s] 当前位置:%d\r\n", ts, hal_x);
 						}
 					}
 					
-					/* 过孔位但光电未触发：正常停下触发回转，而非等到+5000报警 */
-					if (Encode_now > SetPoint_P + 300 && Encode_now <= SetPoint_P + 5000)
-					{
-						printf("过孔位,光电未触发,触发回转...\r\n");
-						passhole_cnt++;
-						motor_stop_normal();
-						break;  /* error=0, 下方 else 分支执行回转 */
-					}
+					// /* 过孔位但光电未触发：正常停下触发回转，而非等到+5000报警 */
+					// if (Encode_now > SetPoint_P + 300 && Encode_now <= SetPoint_P + 5000)
+					// {
+					// 	printf("过孔位,光电未触发,触发回转...\r\n");
+					// 	passhole_cnt++;
+					// 	motor_stop_normal();
+					// 	break;  /* error=0, 下方 else 分支执行回转 */
+					// }
 
 					if (Encode_now > SetPoint_P + 5000)
 					{
 						motor_safe_stop();
 						error = 1;
 						alarm = 10;
-						printf("过孔超限!（已运动过孔位，光电未检测到）\r\n");
+						passhole_cnt++;
+						printf("Pass-hole overrun!\r\n");
 						SetPluse = Encode_now - SetPoint_C;
-						printf("已运动脉冲数:%f\r\n", SetPluse);
+						printf("Pulses:%f\r\n", SetPluse);
 						alarm_pulse();
 						break;
 					}
 
-					if (check_motion_timeout(4, "运行超时!（电机未在时限内到达）")) break;
+					if (check_motion_timeout(4, "Motion timeout!")) break;
 					if (error == 1) { motor_safe_stop(); error = 1; break; }
 					if (check_24v_loss()) break;
 				}
@@ -224,7 +232,7 @@ printf("[%s] 当前位置:%d\r\n", ts, hal_x);
 					if (Encode_now < SetPoint_P - 300)
 					{
 						char ts[32]; rtc_get_time_str(ts, sizeof(ts));
-printf("[%s] 当前位置:%d\r\n", ts, Encode_now);
+if (!lx_quiet) printf("[%s] Pos:%d\r\n", ts, Encode_now);
 						undershoot_cnt++;
 						delay_ms(100);
 						SetPoint_C = Encode_now;  /* 重置起点, 用于堵转检测 */
@@ -244,7 +252,7 @@ printf("[%s] 当前位置:%d\r\n", ts, Encode_now);
 								}
 							}
 
-							if (check_motion_timeout(5, "运行超时!")) break;
+							if (check_motion_timeout(5, "Motion timeout!")) break;
 							if (error == 1) { motor_safe_stop(); error = 1; break; }
 							if (check_24v_loss()) break;
 						}
@@ -253,7 +261,7 @@ printf("[%s] 当前位置:%d\r\n", ts, Encode_now);
 					else if (Encode_now > SetPoint_P + 300)
 					{
 						char ts[32]; rtc_get_time_str(ts, sizeof(ts));
-printf("[%s] 当前位置:%d\r\n", ts, Encode_now);
+if (!lx_quiet) printf("[%s] Pos:%d\r\n", ts, Encode_now);
 						overshoot_cnt++;
 						delay_ms(100);
 						SetPoint_C = Encode_now;  /* 重置起点, 用于堵转检测 */
@@ -270,7 +278,7 @@ printf("[%s] 当前位置:%d\r\n", ts, Encode_now);
 								break;
 							}
 
-							if (check_motion_timeout(6, "运行超时!")) break;
+							if (check_motion_timeout(6, "Motion timeout!")) break;
 							if (error == 1) { motor_safe_stop(); error = 1; break; }
 							if (check_24v_loss()) break;
 						}
@@ -283,7 +291,7 @@ printf("[%s] 当前位置:%d\r\n", ts, Encode_now);
 						printf_flag = 1;
 						run_flag = 0;
 						run_printf_flag = 0;
-						printf("二次到位成功!\r\n");
+						if (!lx_quiet) printf("Second arrival OK!\r\n");
 						hal_y = read_hal();
 						handle_station_verify(hal_x, hal_y);
 					}
@@ -292,7 +300,7 @@ printf("[%s] 当前位置:%d\r\n", ts, Encode_now);
 					{
 						error = 1;
 						alarm = 7;
-						printf("二次到位失败!\r\n");
+						printf("Second arrival fail!\r\n");
 						alarm_pulse();
 					}
 				}
@@ -304,6 +312,7 @@ printf("[%s] 当前位置:%d\r\n", ts, Encode_now);
 				pid_init();
 				motor_start_motion();
 				SetPoint_C = Encode_now;
+				//printf("SetPoint_C=%d\r\n", (int)SetPoint_C);
 				SetPoint_P = Encode_now - 39200;
 				run_flag = 1;
 				delay_ms(500);
@@ -323,7 +332,7 @@ printf("[%s] 当前位置:%d\r\n", ts, Encode_now);
 							{
 								error = 1;
 								alarm = 3;
-								printf("光电检测异常!\r\n");
+								printf("Photo abnormal!\r\n");
 								alarm_pulse();
 							}
 
@@ -332,27 +341,28 @@ printf("[%s] 当前位置:%d\r\n", ts, Encode_now);
 					}
 
 					/* 过孔位但光电未触发：正常停下触发正向调整，而非等到-5000报警 */
-					if (Encode_now < SetPoint_P - 300 && Encode_now >= SetPoint_P - 5000)
-					{
-						printf("过孔位,光电未触发,触发正向调整...\r\n");
-						passhole_cnt++;
-						motor_stop_normal();
-						break;  /* error=0, 下方 else 分支执行正向修正 */
-					}
+					// if (Encode_now < SetPoint_P - 300 && Encode_now >= SetPoint_P - 5000)
+					// {
+					// 	printf("过孔位,光电未触发,触发正向调整...\r\n");
+					// 	passhole_cnt++;
+					// 	motor_stop_normal();
+					// 	break;  /* error=0, 下方 else 分支执行正向修正 */
+					// }
 
 					if (Encode_now < SetPoint_P - 5000)
 					{
 						motor_safe_stop();
 						error = 1;
 						alarm = 10;
-						printf("反转过孔超限!（已运动过孔位，光电未检测到）\r\n");
+						passhole_cnt++;
+						printf("Reverse pass-hole overrun!\r\n");
 						SetPluse = Encode_now - SetPoint_C;
-						printf("已运动脉冲数:%f\r\n", SetPluse);
+						printf("Encode_now=%d, SetPoint_C=%d, Pulses:%f\r\n", Encode_now, (int)SetPoint_C, SetPluse);
 						alarm_pulse();
 						break;
 					}
 
-					if (check_motion_timeout(4, "运行超时!（电机未在时限内到达）")) break;
+					if (check_motion_timeout(4, "Motion timeout!")) break;
 					if (error == 1) { motor_safe_stop(); error = 1; break; }
 					if (check_24v_loss()) break;
 				}
@@ -376,7 +386,7 @@ printf("[%s] 当前位置:%d\r\n", ts, Encode_now);
 					if (Encode_now > SetPoint_P + 300)
 					{
 						char ts[32]; rtc_get_time_str(ts, sizeof(ts));
-printf("[%s] 当前位置:%d\r\n", ts, Encode_now);
+if (!lx_quiet) printf("[%s] Pos:%d\r\n", ts, Encode_now);
 						undershoot_cnt++;
 						delay_ms(100);
 						SetPoint_C = Encode_now;  /* 重置起点, 用于堵转检测 */
@@ -396,7 +406,7 @@ printf("[%s] 当前位置:%d\r\n", ts, Encode_now);
 								}
 							}
 
-							if (check_motion_timeout(5, "运行超时!")) break;
+							if (check_motion_timeout(5, "Motion timeout!")) break;
 							if (error == 1) { motor_safe_stop(); error = 1; break; }
 							if (check_24v_loss()) break;
 						}
@@ -405,7 +415,7 @@ printf("[%s] 当前位置:%d\r\n", ts, Encode_now);
 					else if (Encode_now < SetPoint_P - 300)
 					{
 						char ts[32]; rtc_get_time_str(ts, sizeof(ts));
-printf("[%s] 当前位置:%d\r\n", ts, Encode_now);
+if (!lx_quiet) printf("[%s] Pos:%d\r\n", ts, Encode_now);
 						overshoot_cnt++;
 						delay_ms(100);
 						SetPoint_C = Encode_now;  /* 重置起点, 用于堵转检测 */
@@ -422,7 +432,7 @@ printf("[%s] 当前位置:%d\r\n", ts, Encode_now);
 								break;
 							}
 
-							if (check_motion_timeout(6, "运行超时!")) break;
+							if (check_motion_timeout(6, "Motion timeout!")) break;
 							if (error == 1) { motor_safe_stop(); error = 1; break; }
 							if (check_24v_loss()) break;
 						}
@@ -435,7 +445,7 @@ printf("[%s] 当前位置:%d\r\n", ts, Encode_now);
 						printf_flag = 1;
 						run_flag = 0;
 						run_printf_flag = 0;
-						printf("二次到位成功!\r\n");
+						if (!lx_quiet) printf("Second arrival OK!\r\n");
 						hal_y = read_hal();
 						handle_station_verify(hal_x, hal_y);
 					}
@@ -445,7 +455,7 @@ printf("[%s] 当前位置:%d\r\n", ts, Encode_now);
 						printf_flag = 0;
 						error = 1;
 						alarm = 7;
-						printf("二次到位失败!\r\n");
+						printf("Second arrival fail!\r\n");
 						alarm_pulse();
 					}
 				}
@@ -454,7 +464,7 @@ printf("[%s] 当前位置:%d\r\n", ts, Encode_now);
 
 		else
 		{
-			printf("光电异常,工位检测失败!\r\n");
+			printf("Photo abnormal, station fail!\r\n");
 			alarm_pulse();
 		} 
 	}
@@ -463,11 +473,23 @@ printf("[%s] 当前位置:%d\r\n", ts, Encode_now);
 
 void motor_init(void)
 {
-	if (HAL_GPIO_ReadPin(ST1_ELE_GPIO_PORT, ST1_ELE_GPIO_PIN) == 0) 
+	int st;
+
+	if (HAL_GPIO_ReadPin(ST1_ELE_GPIO_PORT, ST1_ELE_GPIO_PIN) == 0)
 	{
+		/* Already in a hole: report station, no movement */
+		printf_flag = 1;
+		run_flag = 0;
+		run_printf_flag = 0;
+		st = read_hal();
+		if (st >= 1 && st <= 5)
+			printf("已在孔位,P%d\r\n", st);
+		return;
+
+#if 0   /* 旧逻辑(在孔内转出再找孔沿)已按需求停用, 需要时删掉 #if 0 与 #endif */
 		if (error == 1)
 		{
-			printf("电机初始化中,请稍候!\r\n");
+			printf("Motor init, wait...\r\n");
 			return;
 		}
 
@@ -543,19 +565,79 @@ void motor_init(void)
 						run_flag = 0;
 						run_printf_flag = 0;
 						alarm = 8;
-						printf("电机初始化失败,请检查硬件!\r\n");
+						printf("Motor init failed, check HW!\r\n");
 						alarm_pulse();
 					}
 				}
 			}
 		}
+#endif
 	}
 
 	else if (HAL_GPIO_ReadPin(ST1_ELE_GPIO_PORT, ST1_ELE_GPIO_PIN) == 1)
 	{
-		printf_flag = 1;
-		run_flag = 0;
-		run_printf_flag = 0;
+		/* 不在孔内: 慢速转动找孔(光电由1变0), 消抖确认后停在孔内 */
+		int32_t enc_start;
+		int saved_time_c;
+
+		if (error == 1)                     /* 报警/急停状态不动作, 需先发 CLC */
+		{
+			printf("Motor init, wait...\r\n");
+			return;
+		}
+
+		if (run_printf_flag != 0) return;   /* 正在运动中, 不重入 */
+
+		enc_start = Encode_now;
+		saved_time_c = time_c;
+		time_c = MOTOR_INIT_SPEED;          /* 找孔速度(比 V 快一些) */
+		pid_init();
+		motor_start_motion();
+		run_flag = 2;                       /* 慢速段(目标速度=time_c) */
+		delay_ms(20);
+		while (1)
+		{
+			if (HAL_GPIO_ReadPin(ST1_ELE_GPIO_PORT, ST1_ELE_GPIO_PIN) == 0)
+			{
+				delay_ms(10);
+				if (HAL_GPIO_ReadPin(ST1_ELE_GPIO_PORT, ST1_ELE_GPIO_PIN) == 0)
+				{
+					motor_stop_normal();
+					break;
+				}
+			}
+
+			/* 安全兜底: 转过一圈多仍未找到孔 → 报警8 */
+			if ((Encode_now - enc_start) > 50000 || (Encode_now - enc_start) < -50000)
+			{
+				motor_stop_normal();
+				error = 1;
+				alarm = 8;
+				printf("Motor init failed, check HW!\r\n");
+				alarm_pulse();
+				break;
+			}
+
+			if (error == 1) break;
+			if (check_24v_loss()) break;
+		}
+
+		time_c = saved_time_c;              /* 恢复 V */
+
+		delay_ms(300);
+		if (error == 0 && !ele_is_triggered())   /* 停稳后仍不在孔内 → 报警8 */
+		{
+			error = 1;
+			alarm = 8;
+			printf("Motor init failed, check HW!\r\n");
+			alarm_pulse();
+		}
+		else if (error == 0)
+		{
+			st = read_hal();
+			if (st >= 1 && st <= 5)
+				printf("到达孔位,P%d\r\n", st);
+		}
 	}
 }
 
@@ -601,7 +683,7 @@ int read_hal(void)
     {
         error = 1;
         alarm = 1;
-        printf("光电传感器未触发 \r\n");
+        printf("Photo not triggered \r\n");
         alarm_pulse();
         return -1;
     }
@@ -635,23 +717,43 @@ int read_hal(void)
     }
     /* 重试2次仍无效 */
     alarm = 2;
-    printf("霍尔读取错误:%d\r\n", hal);
+    printf("Hall read error:%d\r\n", hal);
     alarm_pulse();
     return hal;
 }
 
 extern int DIR;								 
 
-int dir_jud(int target_num, int current_num) 
-{
+/* 物理工位正转顺序: 正转(DIR=0)时按此顺序经过工位
+ * 2026-09-15 现场确认: 正转(顺时针)时霍尔读数为 1→2→3→4→5→1,
+ * 反转(逆时针)为 5→4→3→2→1。若日后霍尔接线/编码再改, 只改本表即可。 */
+static const int station_order_fwd[5] = {1, 2, 3, 4, 5};
 
-    /* 5站圆形排列，计算正转步数(递增方向) */
-    int fwd = (target_num - current_num + 5) % 5;
+int dir_jud(int target_num, int current_num)
+{
+    int cur_idx = -1, tgt_idx = -1;
+    int i;
+
+    /* 在物理顺序表中查找当前工位和目标工位的索引 */
+    for (i = 0; i < 5; i++) {
+        if (station_order_fwd[i] == current_num) cur_idx = i;
+        if (station_order_fwd[i] == target_num)  tgt_idx = i;
+    }
+
+    /* 未找到则回退到旧逻辑 */
+    if (cur_idx < 0 || tgt_idx < 0) {
+        int fwd = (target_num - current_num + 5) % 5;
+        if (fwd <= 2) { DIR = 0; return 0; }
+        else          { DIR = 1; return 1; }
+    }
+
+    /* 基于物理顺序计算正转步数 */
+    int fwd = (tgt_idx - cur_idx + 5) % 5;
     if (fwd <= 2) {
-        DIR = 0;  /* 正转步数 ≤ 2，走正转 */
+        DIR = 0;  /* 正转步数 ≤ 2，走正转最短 */
         return 0;
     } else {
-        DIR = 1;  /* 正转步数 > 2，走反转才最短 */
+        DIR = 1;  /* 正转步数 > 2，走反转最短 */
         return 1;
     }
 }
@@ -682,17 +784,15 @@ void step_motor_LX(int target_num, int dir)
 
 			delay_ms(50);
 			station_x = read_hal();
-			printf("运行到工位:%d\r\n", station_x);
-			if (target_num == station_x) 
+			if (station_x == target_num)
 			{
-				printf("运行完成!\r\n");
 				break;
 			}
 		}
 
 		else
 		{
-			printf("运动失败! alarm=%d\r\n", alarm);
+			printf("Motion failed! alarm=%d\r\n", alarm);
 			break;
 		}
 	}
