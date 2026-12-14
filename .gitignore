@@ -25,3 +25,6 @@ MDK-ARM/test.bin
 *~
 Thumbs.db
 desktop.ini
+
+# ===== CMake 构建目录 =====
+build/

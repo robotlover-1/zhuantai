@@ -1,5 +1,5 @@
 {
-    "cmake.sourceDirectory": "C:/Users/28935/Desktop/test/Drivers/CMSIS/NN",
+    "cmake.sourceDirectory": "C:/Users/28935/Desktop/pp/批量转台球式/自研开发板STM32F407/Drivers/CMSIS/NN",
     "files.autoGuessEncoding": false,
     "[c]": {
         "files.encoding": "gbk"
