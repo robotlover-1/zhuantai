@@ -34,7 +34,7 @@ void step_motor_init(void)
 	ST1_DONE_GPIO_CLK_ENABLE();
 	ST1_ALARM_GPIO_CLK_ENABLE();
 	gpio_init_struct.Pin = ST1_SHUTDOWN_GPIO_PIN; 
-	gpio_init_struct.Mode = GPIO_MODE_OUTPUT_OD;  /* 开漏输出(接24V) */
+	gpio_init_struct.Mode = GPIO_MODE_OUTPUT_PP;  /* 推挽输出(接24V) */
 	gpio_init_struct.Pull = GPIO_NOPULL;
 	gpio_init_struct.Speed = GPIO_SPEED_FREQ_HIGH;									  
 	HAL_GPIO_Init(ST1_SHUTDOWN_GPIO_PORT, &gpio_init_struct);						  
@@ -96,7 +96,7 @@ void step_motor_init(void)
 	gpio_init_struct.Speed = GPIO_SPEED_FREQ_HIGH;
 	HAL_GPIO_Init(ST1_DONE_GPIO_PORT, &gpio_init_struct);
 	gpio_init_struct.Pin = ST1_ALARM_GPIO_PIN;
-	gpio_init_struct.Mode = GPIO_MODE_OUTPUT_OD;  /* 开漏输出(24V信号输出2, 低有效) */
+	gpio_init_struct.Mode = GPIO_MODE_OUTPUT_PP;  /* 推挽输出(24V信号输出2, 低有效) */
 	gpio_init_struct.Pull = GPIO_NOPULL;
 	gpio_init_struct.Speed = GPIO_SPEED_FREQ_HIGH;
 	HAL_GPIO_Init(ST1_ALARM_GPIO_PORT, &gpio_init_struct);
